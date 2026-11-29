@@ -51,11 +51,18 @@ export function enforceWorkerFirewall(uids, stateFile) {
   let exists = false;
   try { execFileSync('nft', ['list', 'table', 'inet', TABLE], { stdio: 'ignore' }); exists = true; } catch {}
   const script = `${exists ? `delete table inet ${TABLE}\n` : ''}${ruleFile}`;
-  execFileSync('nft', ['-c', '-f', '-'], { input: script, stdio: ['pipe', 'ignore', 'pipe'] });
-  const tmp = `${stateFile}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify({ uids: all }), { mode: 0o600 });
-  fs.renameSync(tmp, stateFile);
-  // One nftables transaction: the old restrictions remain if installation fails.
-  execFileSync('nft', ['-f', '-'], { input: script, stdio: ['pipe', 'ignore', 'pipe'] });
-  return all;
+  const ruleDir = fs.mkdtempSync(`${stateFile}.rules-`);
+  const rulePath = `${ruleDir}/firewall.nft`;
+  try {
+    fs.writeFileSync(rulePath, script, { mode: 0o600 });
+    execFileSync('nft', ['-c', '-f', rulePath], { stdio: ['ignore', 'ignore', 'pipe'] });
+    const tmp = `${stateFile}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify({ uids: all }), { mode: 0o600 });
+    fs.renameSync(tmp, stateFile);
+    // One nftables transaction: the old restrictions remain if installation fails.
+    execFileSync('nft', ['-f', rulePath], { stdio: ['ignore', 'ignore', 'pipe'] });
+    return all;
+  } finally {
+    fs.rmSync(ruleDir, { recursive: true, force: true });
+  }
 }
