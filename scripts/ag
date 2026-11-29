@@ -1,0 +1,148 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export PATH="$HOME/.local/bin:$PATH"
+BASE="${PROJECTS_DIR:-$HOME/projects}"
+AGENT="agy"
+
+# Parse optional -a / --agent <agy|claude|codex|gemini>
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -a|--agent)
+      AGENT="${2:-agy}"
+      shift 2
+      ;;
+    *)
+      break
+      ;;
+  esac
+done
+
+agent_cmd() {
+  case "$1" in
+    agy)    echo 'agy -c || agy' ;;
+    claude) echo 'claude -c || claude' ;;
+    codex)  echo 'codex resume --last || codex' ;;
+    gemini) echo 'gemini -r latest || gemini' ;;
+    *)      echo "$1" ;;
+  esac
+}
+
+open_session() {
+  local session="$1"
+  local dir="$2"
+  local ag="$3"
+  if ! command -v "$ag" >/dev/null 2>&1; then
+    echo "Агент '$ag' не установлен на VPS."
+    exit 1
+  fi
+  local cmd
+  cmd="$(agent_cmd "$ag")"
+  if ! tmux has-session -t "=$session" 2>/dev/null; then
+    tmux new-session -d -s "$session" -c "$dir" "export PATH=\"$HOME/.local/bin:\$PATH\"; $cmd; exec bash"
+  fi
+  if [[ -n "${TMUX:-}" ]]; then
+    exec tmux switch-client -t "=$session"
+  else
+    exec tmux attach-session -d -t "=$session"
+  fi
+}
+
+if [[ "${1:-}" == "-l" || "${1:-}" == "ls" || "${1:-}" == "list" ]]; then
+  echo "Установленные агенты:"
+  for a in agy claude codex gemini; do
+    command -v "$a" >/dev/null 2>&1 && echo "  [ok] $a ($(command -v "$a"))"
+  done
+  echo ""
+  echo "Активные tmux-сессии:"
+  tmux ls 2>/dev/null || echo "  (нет)"
+  echo ""
+  echo "Проекты в $BASE:"
+  ls -1 "$BASE"
+  exit 0
+fi
+
+session_name() {
+  local base="$1"
+  local ag="$2"
+  if [[ "$ag" == "agy" ]]; then
+    echo "$base"
+  else
+    echo "${base}_${ag}"
+  fi
+}
+
+# Direct mode: ag [-a claude] <project>
+if [[ -n "${1:-}" ]]; then
+  if [[ "$1" == "root" || "$1" == "all" || "$1" == "agy" ]]; then
+    open_session "$(session_name "agy" "$AGENT")" "$BASE" "$AGENT"
+  fi
+  DIR="$BASE/$1"
+  if [[ ! -d "$DIR" ]]; then
+    echo "Папка $DIR не найдена. Доступные проекты в $BASE:"
+    ls -1 "$BASE"
+    exit 1
+  fi
+  open_session "$(session_name "${1//[.:]/_}" "$AGENT")" "$DIR" "$AGENT"
+fi
+
+# Non-interactive fallback
+if [[ ! -t 0 ]]; then
+  open_session "$(session_name "agy" "$AGENT")" "$BASE" "$AGENT"
+fi
+
+# If multiple agents are installed and user didn't pass -a, allow picking agent
+INSTALLED_AGENTS=()
+for a in agy claude codex gemini; do
+  command -v "$a" >/dev/null 2>&1 && INSTALLED_AGENTS+=("$a")
+done
+if (( ${#INSTALLED_AGENTS[@]} > 1 )); then
+  echo ""
+  echo "=== Агент ==="
+  for i in "${!INSTALLED_AGENTS[@]}"; do
+    printf "  %d) %s\n" "$((i + 1))" "${INSTALLED_AGENTS[$i]}"
+  done
+  read -r -p "Агент [1=${INSTALLED_AGENTS[0]}]: " ag_choice
+  ag_choice="${ag_choice:-1}"
+  if [[ "$ag_choice" =~ ^[0-9]+$ ]] && (( ag_choice >= 1 && ag_choice <= ${#INSTALLED_AGENTS[@]} )); then
+    AGENT="${INSTALLED_AGENTS[$((ag_choice - 1))]}"
+  fi
+fi
+
+# Interactive numbered project menu
+mapfile -t PROJECTS < <(find "$BASE" -mindepth 1 -maxdepth 1 -type d -not -name '.*' -printf '%f\n' | sort)
+
+has_tmux() {
+  tmux has-session -t "=$1" 2>/dev/null && printf " [активна]" || true
+}
+
+echo ""
+echo "=== Проекты ($BASE) · агент: $AGENT ==="
+printf "  0) Общий (projects)%s\n" "$(has_tmux "$(session_name "agy" "$AGENT")")"
+for i in "${!PROJECTS[@]}"; do
+  name="${PROJECTS[$i]}"
+  sess="$(session_name "${name//[.:]/_}" "$AGENT")"
+  printf "  %d) %s%s\n" "$((i + 1))" "$name" "$(has_tmux "$sess")"
+done
+echo "  n) + Создать новый проект"
+echo ""
+read -r -p "Выбор [0]: " choice
+choice="${choice:-0}"
+
+if [[ "$choice" == "0" ]]; then
+  open_session "$(session_name "agy" "$AGENT")" "$BASE" "$AGENT"
+elif [[ "$choice" == "n" || "$choice" == "N" || "$choice" == "т" || "$choice" == "Т" ]]; then
+  read -r -p "Имя папки нового проекта: " newname
+  if [[ ! "$newname" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,60}$ ]]; then
+    echo "Недопустимое имя (нужны латиница, цифры, -, _, .)"
+    exit 1
+  fi
+  mkdir -p "$BASE/$newname"
+  open_session "$(session_name "${newname//[.:]/_}" "$AGENT")" "$BASE/$newname" "$AGENT"
+elif [[ "$choice" =~ ^[0-9]+$ ]] && (( choice >= 1 && choice <= ${#PROJECTS[@]} )); then
+  picked="${PROJECTS[$((choice - 1))]}"
+  open_session "$(session_name "${picked//[.:]/_}" "$AGENT")" "$BASE/$picked" "$AGENT"
+else
+  echo "Неверный выбор: $choice"
+  exit 1
+fi

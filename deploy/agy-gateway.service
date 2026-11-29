@@ -1,0 +1,19 @@
+[Unit]
+Description=Telegram Coding Agent Gateway (isolated private users)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/agy-bot
+EnvironmentFile=/etc/agy-bot/gateway.env
+Environment=AGY_USERS_FILE=/etc/agy-bot/users.json
+ExecStart=/usr/bin/node /opt/agy-bot/gateway.mjs
+Restart=always
+RestartSec=3
+StateDirectory=agy-bot-gateway
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

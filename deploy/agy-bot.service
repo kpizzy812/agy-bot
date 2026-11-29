@@ -1,0 +1,18 @@
+[Unit]
+Description=VPS Coding Agents Telegram Bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/agy-bot
+ExecStart=/usr/bin/node /opt/agy-bot/bot.mjs
+Restart=always
+RestartSec=3
+Environment=HOME=/root
+Environment=LANG=en_US.UTF-8
+Environment=PATH=/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+[Install]
+WantedBy=multi-user.target

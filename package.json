@@ -1,0 +1,12 @@
+{
+  "name": "vps-agent-bot",
+  "version": "1.3.0",
+  "private": true,
+  "type": "module",
+  "description": "Personal Telegram bot and tmux launcher for CLI coding agents (Antigravity, Claude Code, Codex, Gemini) on a VPS",
+  "scripts": {
+    "start": "node bot.mjs",
+    "check": "node --check agents.mjs && node --check history.mjs && node --check bot.mjs && node --check notify-hook.mjs && node --check gateway.mjs && node --check gateway-policy.mjs && node --check worker-transport.mjs && node --check network-policy.mjs && bash -n scripts/ag",
+    "test": "node --test test/*.test.mjs"
+  }
+}

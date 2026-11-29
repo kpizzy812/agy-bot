@@ -1,0 +1,9 @@
+[
+  {
+    "telegramId": 123456789,
+    "uid": 1001,
+    "gid": 1001,
+    "home": "/home/agy-user-1",
+    "defaultAgent": "claude"
+  }
+]

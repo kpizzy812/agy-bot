@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.env
+gateway.env
+credentials.json
+users.json
+data/
+tmp/
+agents.custom.json
+node_modules/
